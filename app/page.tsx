@@ -15,6 +15,7 @@ const TOOLS = [
   { href: "/avatar", ico: "☺", title: "Avatar 2.0", text: "Avatar falante com roteiro e voz." },
   { href: "/genjutsu", ico: "✺", title: "Genjutsu", text: "Efeitos prontos sobre o seu vídeo." },
   { href: "/frame-flow", ico: "◈", title: "Frame Flow", text: "Estilos guiados a partir de uma ideia." },
+  { href: "/gratis", ico: "◎", title: "IAs Grátis", text: "APIs com cota gratuita para testar.", badge: "Novo" },
 ];
 
 const FILTERS: { key: string; label: string; modules?: ModuleKey[]; kind?: "image" | "video" }[] = [

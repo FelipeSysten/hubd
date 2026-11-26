@@ -15,6 +15,7 @@ const TABS = [
   { href: "/genjutsu", label: "Genjutsu" },
   { href: "/frame-flow", label: "Frame Flow" },
   { href: "/character", label: "Character" },
+  { href: "/gratis", label: "IAs Grátis" },
 ];
 
 export function Nav() {

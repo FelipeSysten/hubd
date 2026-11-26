@@ -65,6 +65,19 @@ h3.h { font-size: 16px; font-weight: 600; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #2a2416; color: var(--warm); font-weight: 600; }
 .badge.lime { background: var(--accent-bg); color: var(--accent); }
+.badge.blue { background: #16222e; color: var(--blue); }
+.badge.mute { background: var(--field); color: var(--muted); }
+
+/* ---------- Catálogo de IAs grátis ---------- */
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.ai-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--border); transition: border-color .15s; }
+.ai-card:hover { border-color: var(--border-2); }
+.ai-card .quota { font-size: 13px; line-height: 1.45; color: var(--text-2); padding: 10px 12px; border-radius: 10px; background: var(--bg-2); }
+.ai-card .caveat { font-size: 12px; line-height: 1.45; color: var(--warm); }
+.ai-card .models { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-card .models span { font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
+.ai-card .links { margin-top: auto; display: flex; gap: 14px; font-size: 13px; color: var(--accent); }
+.ai-card .links a:hover { text-decoration: underline; }
 
 /* ---------- Controls ---------- */
 .label { font-size: 13px; color: var(--muted); }
