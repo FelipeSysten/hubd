@@ -17,10 +17,11 @@ const CATEGORIES: { key: FreeAiCategory | "all"; label: string }[] = [
   ...(Object.keys(FREE_AI_CATEGORY_LABELS) as FreeAiCategory[]).map((k) => ({ key: k, label: FREE_AI_CATEGORY_LABELS[k] })),
 ];
 
-type TierFilter = "all" | "real" | "recorrente" | "creditos" | "sem-chave" | "open-source";
+type TierFilter = "all" | "hubd" | "real" | "recorrente" | "creditos" | "sem-chave" | "open-source";
 
 const TIER_FILTERS: { key: TierFilter; label: string; test: (ai: FreeAi) => boolean }[] = [
   { key: "all", label: "Qualquer acesso", test: () => true },
+  { key: "hubd", label: "Já no hubd", test: (ai) => !!ai.inHubd },
   { key: "real", label: "Grátis na API", test: (ai) => ai.freeTier.some((t) => REAL_FREE_TIERS.includes(t)) },
   { key: "recorrente", label: FREE_TIER_LABELS.recorrente, test: (ai) => ai.freeTier.includes("recorrente") },
   { key: "creditos", label: FREE_TIER_LABELS.creditos, test: (ai) => ai.freeTier.includes("creditos") },
@@ -148,6 +149,11 @@ function AiCard({ ai }: { ai: FreeAi }) {
       </span>
       <div className="quota">{ai.freeQuota}</div>
       {ai.caveat && <span className="caveat">⚠ {ai.caveat}</span>}
+      {ai.hubdNote && (
+        <span className="small" style={{ color: "var(--accent)", lineHeight: 1.45 }}>
+          ✦ No hubd: {ai.hubdNote}
+        </span>
+      )}
 
       <div className="models" aria-label="Modelos">
         {ai.models.map((m) => (

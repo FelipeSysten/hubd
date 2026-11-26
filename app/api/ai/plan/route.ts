@@ -1,5 +1,7 @@
 import { errorResponse, HttpError } from "@/lib/hf";
-import { generateText } from "@/lib/google";
+import { generateText } from "@/lib/text";
+
+export const maxDuration = 60;
 
 // Agente do Canvas: transforma o pedido em um fluxo de nós (saída JSON validada por schema).
 const SCHEMA = {
@@ -41,7 +43,10 @@ export async function POST(req: Request) {
     if (typeof request !== "string" || !request.trim()) throw new HttpError(400, "Descreva o que quer criar.");
     const context = current ? `\n\nFluxo atual (para ajustes): ${JSON.stringify(current).slice(0, 3000)}` : "";
     const raw = await generateText(`Pedido: ${request.trim().slice(0, 2000)}${context}`, { system: SYSTEM, schema: SCHEMA });
-    return Response.json(JSON.parse(raw));
+    const plan = JSON.parse(raw);
+    // Modelos alternativos (sem schema estrito) podem omitir campos: valida o mínimo que o Canvas usa.
+    if (typeof plan?.prompt !== "string" || !Array.isArray(plan?.nodes)) throw new HttpError(502, "A IA retornou um plano incompleto.");
+    return Response.json({ summary: typeof plan.summary === "string" ? plan.summary : "Fluxo montado.", prompt: plan.prompt, nodes: plan.nodes.filter((n: unknown) => n && typeof n === "object") });
   } catch (err) {
     return errorResponse(err);
   }

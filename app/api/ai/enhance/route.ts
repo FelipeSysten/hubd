@@ -1,5 +1,7 @@
 import { errorResponse, HttpError } from "@/lib/hf";
-import { generateText } from "@/lib/google";
+import { generateText } from "@/lib/text";
+
+export const maxDuration = 60;
 
 const GUIDES: Record<string, string> = {
   image:

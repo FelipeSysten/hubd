@@ -53,8 +53,10 @@ export type FreeAi = {
   requiresApiKey: boolean;
   requiresCard?: boolean;
   openSource?: boolean;
-  /** Já integrado como provedor de geração no hubd. */
+  /** Já integrado como provedor no hubd. */
   inHubd?: boolean;
+  /** Onde usar no hubd e o que configurar. */
+  hubdNote?: string;
   /** Ressalva importante: o que muda ou o que não é grátis. */
   caveat?: string;
   tags?: string[];
@@ -75,6 +77,8 @@ export const FREE_AIS: FreeAi[] = [
     docsUrl: "https://developers.cloudflare.com/workers-ai/platform/pricing/",
     requiresApiKey: true,
     tags: ["rest", "serverless", "neurons"],
+    inHubd: true,
+    hubdNote: "Imagem → FLUX.1 schnell, Lucid Origin ou Phoenix · Cloudflare. Configure CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN.",
   },
   {
     id: "pollinations",
@@ -91,6 +95,8 @@ export const FREE_AIS: FreeAi[] = [
     openSource: true,
     caveat: "O endpoint sem chave pode aplicar marca d'água e fila longa; para uso real, gere uma chave em enter.pollinations.ai.",
     tags: ["url", "sem cadastro", "pollen"],
+    inHubd: true,
+    hubdNote: "Imagem → Pollinations Classic (funciona sem chave). Com POLLINATIONS_API_KEY: FLUX.1 schnell e Z-Image Turbo. Também é a IA de texto reserva.",
   },
   {
     id: "modelscope",
@@ -137,6 +143,8 @@ export const FREE_AIS: FreeAi[] = [
     requiresApiKey: true,
     caveat: "Não existe tier grátis permanente; depois dos créditos, é pré-pago e cobra só gerações concluídas.",
     tags: ["rest", "assíncrona", "webhook", "text-to-video", "image-to-video"],
+    inHubd: true,
+    hubdNote: "Imagem → FLUX.1 schnell/dev · fal.ai. Vídeo → MiniMax H3, Wan 3.0 Prime e LTX 2.5 Fast. Configure FAL_KEY.",
   },
   {
     id: "puter-js",
@@ -244,9 +252,10 @@ export const FREE_AIS: FreeAi[] = [
     url: "https://aistudio.google.com",
     docsUrl: "https://ai.google.dev/gemini-api/docs",
     requiresApiKey: true,
-    inHubd: true,
     caveat: "Geração de imagem (Nano Banana, Imagen) e vídeo (Veo) pela API exige faturamento ativo. No tier grátis, os dados podem ser usados para melhorar os produtos do Google.",
     tags: ["google ai studio", "gemma", "multimodal", "sdk"],
+    inHubd: true,
+    hubdNote: "Melhorar com IA, agente do Canvas, Nano Banana (Imagem) e Veo 3.1 (Vídeo). Configure GEMINI_API_KEY.",
   },
   {
     id: "groq",
@@ -262,6 +271,8 @@ export const FREE_AIS: FreeAi[] = [
     requiresApiKey: true,
     caveat: "A Groq troca o catálogo com frequência (vários Llama e Qwen 3 foram descontinuados em 2026); confira os modelos ativos no console.",
     tags: ["openai compatible", "rápido", "stt", "whisper"],
+    inHubd: true,
+    hubdNote: "IA de texto alternativa (Melhorar com IA, agente do Canvas). Configure GROQ_API_KEY.",
   },
   {
     id: "openrouter",
@@ -277,6 +288,8 @@ export const FREE_AIS: FreeAi[] = [
     requiresApiKey: true,
     caveat: "Pedidos que falham também contam no limite diário; os modelos :free podem guardar prompts para treino.",
     tags: ["openai compatible", "roteador", "free models"],
+    inHubd: true,
+    hubdNote: "IA de texto alternativa com modelos :free. Configure OPENROUTER_API_KEY.",
   },
   {
     id: "mistral",

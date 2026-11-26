@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useJobs } from "@/components/JobsProvider";
-import { CostEstimate, EnhanceButton, ErrorNote, Field, GenerateBar, JobPreview, QueueList, Segmented, Select, UploadBox, useProviders } from "@/components/ui";
+import { CostEstimate, EnhanceButton, ErrorNote, Field, GenerateBar, JobPreview, ModelOptions, QueueList, Segmented, Select, UploadBox } from "@/components/ui";
 import { readQuery } from "@/lib/client";
-import { buildVideoRequest, VIDEO_MODELS, videoDurations, type VideoModel } from "@/lib/models";
+import { buildVideoRequest, modelNeeds, VIDEO_MODELS, videoDurations, type VideoModel } from "@/lib/models";
 
 type Mode = "Imagem → vídeo" | "Texto → vídeo";
 
 export default function VideoPage() {
   const { jobs, submit } = useJobs();
-  const providers = useProviders();
   const [mode, setMode] = useState<Mode>("Texto → vídeo");
   const [image, setImage] = useState<string | null>(null);
   const [endImage, setEndImage] = useState<string | null>(null);
@@ -38,7 +37,9 @@ export default function VideoPage() {
     const res = m.resolutions?.includes(resolution) ? resolution : (m.resolutions?.[0] ?? resolution);
     setResolution(res);
     fitDuration(m, res);
-    if (!m.aspects.includes(aspect)) setAspect(m.aspects[0]);
+    if (m.aspects.length && !m.aspects.includes(aspect)) setAspect(m.aspects[0]);
+    // Modelos que só animam imagem trocam o modo automaticamente.
+    if (m.i2vOnly) setMode("Imagem → vídeo");
   }
 
   // Veo: 1080p e 4k só com 8 s.
@@ -62,8 +63,9 @@ export default function VideoPage() {
   });
 
   async function generate() {
+    if (!i2v && model.i2vOnly) return setError(`O ${model.label} só anima uma imagem: troque para "Imagem → vídeo".`);
     if (i2v && !image) return setError("Envie o frame inicial.");
-    if (!i2v && !prompt.trim()) return setError("Escreva um prompt.");
+    if ((!i2v || model.promptRequired) && !prompt.trim()) return setError("Escreva um prompt.");
     setError(null);
     setBusy(true);
     try {
@@ -110,16 +112,24 @@ export default function VideoPage() {
           <div className="grid2">
             <Field label="Modelo">
               <select className="select" value={model.key} onChange={(e) => pickModel(VIDEO_MODELS.find((m) => m.key === e.target.value)!)}>
-                {VIDEO_MODELS.map((m) => (
-                  <option key={m.key} value={m.key} disabled={m.google && providers?.google === false}>
-                    {m.label}
-                    {m.google && providers?.google === false ? " (configure GEMINI_API_KEY)" : ""}
-                  </option>
-                ))}
+                <ModelOptions
+                  items={VIDEO_MODELS}
+                  endpointOf={(m) => m.t2v}
+                  valueOf={(m) => m.key}
+                  labelOf={(m) => m.label}
+                  needsOf={modelNeeds}
+                  noteOf={(m) => (m.i2vOnly ? "só imagem → vídeo" : null)}
+                />
               </select>
             </Field>
             <Field label="Proporção">
-              {i2v && !model.google ? <div className="select muted" style={{ backgroundImage: "none" }}>Segue a imagem</div> : <Select value={aspect} options={model.aspects} onChange={setAspect} />}
+              {i2v && !model.google && !model.aspectInI2v ? (
+                <div className="select muted" style={{ backgroundImage: "none" }}>Segue a imagem</div>
+              ) : model.aspects.length ? (
+                <Select value={aspect} options={model.aspects} onChange={setAspect} />
+              ) : (
+                <div className="select muted" style={{ backgroundImage: "none" }}>Padrão do modelo</div>
+              )}
             </Field>
             <Field label="Qualidade">
               {model.resolutions ? (
@@ -142,12 +152,15 @@ export default function VideoPage() {
             <span className="label">Áudio nativo</span>
             <div className="grow" />
             {model.audio === "always" ? (
-              <span className="muted small">O Veo sempre gera áudio</span>
+              <span className="muted small">Este modelo sempre gera áudio</span>
+            ) : model.audio === "none" ? (
+              <span className="muted small">Sem controle de áudio neste modelo</span>
             ) : (
               <Segmented options={["Com áudio", "Sem áudio"] as const} value={audio ? "Com áudio" : "Sem áudio"} onChange={(v) => setAudio(v === "Com áudio")} />
             )}
           </div>
           {model.google && <p className="muted small">Gerado pela Gemini API e cobrado na sua conta Google. 1080p e 4k só com 8 s.</p>}
+          {model.hint && <p className="muted small">{model.hint}</p>}
 
           <ErrorNote error={error} />
           <GenerateBar label="Gerar vídeo" busy={busy} onClick={generate} cost={<CostEstimate endpoint={req.endpoint} input={req.input} />} />

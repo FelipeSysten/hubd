@@ -3,7 +3,19 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { downloadUrl, formatCredits, post, timeAgo, uploadFile } from "@/lib/client";
-import { CREDITS_PER_USD, ENDPOINT_LABELS, MODULE_LABELS, STATUS_LABELS, TERMINAL, type Endpoint, type RequestStatus } from "@/lib/models";
+import {
+  CREDITS_PER_USD,
+  ENDPOINT_LABELS,
+  groupByProvider,
+  MODULE_LABELS,
+  PROVIDER_ENV,
+  PROVIDER_LABELS,
+  STATUS_LABELS,
+  TERMINAL,
+  type Endpoint,
+  type ProviderFlag,
+  type RequestStatus,
+} from "@/lib/models";
 import { failureMessage, useJobs, type Job } from "./JobsProvider";
 
 export function Field({ label, children, aside }: { label: string; children: React.ReactNode; aside?: React.ReactNode }) {
@@ -187,7 +199,7 @@ export function UploadBox({
 type EstimateState = {
   credits: number | null;
   usd?: number | null;
-  provider?: "google";
+  provider?: "google" | "free";
   description?: string | null;
   rates?: Record<string, number> | null;
 };
@@ -237,6 +249,9 @@ export function CostEstimate({
   if (!state) return <span className="muted small">{waiting}</span>;
   if (state.credits != null) {
     return <span className="muted">≈ {formatCredits(state.credits * times)} créditos</span>;
+  }
+  if (state.provider === "free") {
+    return <span className="muted small">{state.description}</span>;
   }
   if (state.provider === "google") {
     if (state.usd == null) return <span className="muted small">preço indisponível</span>;
@@ -492,7 +507,18 @@ export function useLatest(module: Job["module"], filter?: (j: Job) => boolean): 
 
 // ---------- Provedores e IA de texto ----------
 
-export type Providers = { higgsfield: boolean; google: boolean; storage: string | null; media: "blob" | "local" | null; passwordProtected: boolean };
+export type Providers = {
+  higgsfield: boolean;
+  google: boolean;
+  pollinationsKey: boolean;
+  cloudflare: boolean;
+  fal: boolean;
+  /** IA de texto principal (Gemini, Groq, OpenRouter ou Pollinations). */
+  text: string | null;
+  storage: string | null;
+  media: "blob" | "local" | null;
+  passwordProtected: boolean;
+};
 let providersPromise: Promise<Providers> | null = null;
 
 /** Quais integrações o servidor tem configuradas (consultado uma vez por carregamento). */
@@ -501,19 +527,62 @@ export function useProviders(): Providers | null {
   useEffect(() => {
     providersPromise ??= fetch("/api/providers")
       .then((r) => r.json())
-      .catch(() => ({ higgsfield: false, google: false, storage: null, media: null, passwordProtected: false }));
+      .catch(() => ({ higgsfield: false, google: false, pollinationsKey: false, cloudflare: false, fal: false, text: null, storage: null, media: null, passwordProtected: false }));
     providersPromise.then(setP);
   }, []);
   return p;
 }
 
-/** "✦ Melhorar com IA": reescreve o texto com o Gemini. Some se o Google não estiver configurado. */
+/** Motivo para o modelo estar indisponível (integração sem chave no servidor), ou null. */
+export function modelBlocked(needs: ProviderFlag | null, providers: Providers | null): string | null {
+  if (!needs || !providers || providers[needs]) return null;
+  return `configure ${PROVIDER_ENV[needs]}`;
+}
+
+/** <option>s de modelos agrupados por provedor; modelos sem a chave necessária ficam desabilitados. */
+export function ModelOptions<T>({
+  items,
+  endpointOf,
+  valueOf,
+  labelOf,
+  needsOf,
+  noteOf,
+}: {
+  items: T[];
+  endpointOf: (item: T) => string;
+  valueOf: (item: T) => string;
+  labelOf: (item: T) => string;
+  needsOf: (item: T) => ProviderFlag | null;
+  noteOf?: (item: T) => string | null;
+}) {
+  const providers = useProviders();
+  return (
+    <>
+      {groupByProvider(items, endpointOf).map(([provider, list]) => (
+        <optgroup key={provider} label={PROVIDER_LABELS[provider]}>
+          {list.map((item) => {
+            const blocked = modelBlocked(needsOf(item), providers);
+            const note = blocked ?? noteOf?.(item) ?? null;
+            return (
+              <option key={valueOf(item)} value={valueOf(item)} disabled={!!blocked}>
+                {labelOf(item)}
+                {note ? ` (${note})` : ""}
+              </option>
+            );
+          })}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+/** "✦ Melhorar com IA": reescreve o texto com a IA de texto do servidor (Gemini ou uma alternativa grátis). */
 export function EnhanceButton({ value, onChange, kind }: { value: string; onChange: (v: string) => void; kind: "image" | "video" | "idea" | "script" }) {
   const providers = useProviders();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previous, setPrevious] = useState<string | null>(null);
-  if (!providers?.google) return null;
+  if (!providers?.text) return null;
 
   async function run() {
     setError(null);
@@ -548,7 +617,7 @@ export function EnhanceButton({ value, onChange, kind }: { value: string; onChan
           desfazer
         </button>
       )}
-      <button type="button" className="link" onClick={run} disabled={busy || !value.trim()} title="Reescreve o texto com o Gemini (Google)">
+      <button type="button" className="link" onClick={run} disabled={busy || !value.trim()} title={`Reescreve o texto com IA (${providers.text}; se falhar, tenta as alternativas grátis)`}>
         {busy ? <span className="spinner" style={{ width: 12, height: 12 }} /> : "✦"} Melhorar com IA
       </button>
     </span>

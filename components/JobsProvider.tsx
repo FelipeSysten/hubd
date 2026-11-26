@@ -210,7 +210,8 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
 
   const cancel = useCallback(
     async (id: string) => {
-      await post(`/api/requests/${id}/cancel`, {});
+      const ref = jobsRef.current.find((j) => j.id === id)?.ref;
+      await post(`/api/requests/${id}/cancel`, ref ? { ref } : {});
       update(id, (j) => ({ ...j, status: "canceled", finishedAt: Date.now() }));
     },
     [update],

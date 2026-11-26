@@ -127,7 +127,7 @@ type AiPlan = { summary: string; prompt: string; nodes: { type: string; aspect?:
 const ASPECTS = ["16:9", "9:16", "1:1", "4:3", "3:4"];
 const NODE_RESOLUTIONS = ["480p", "720p", "1080p"];
 
-/** Converte o plano do Gemini em nós válidos (descarta tipos e valores desconhecidos). */
+/** Converte o plano da IA em nós válidos (descarta tipos e valores desconhecidos). */
 function fromAiPlan(p: AiPlan): FlowNode[] {
   const nodes: FlowNode[] = [{ ...defaults("prompt"), text: p.prompt.trim() }];
   for (const n of p.nodes) {
@@ -234,8 +234,8 @@ export default function CanvasPage() {
     setDraft("");
     setMsgs((m) => [...m, { role: "user", text }]);
 
-    // Com o Google configurado, o Gemini interpreta o pedido; sem ele (ou se falhar), valem as regras locais.
-    if (providers?.google) {
+    // A IA de texto (Gemini ou uma alternativa grátis) interpreta o pedido; se falhar, valem as regras locais.
+    if (providers?.text) {
       setThinking(true);
       try {
         const current = nodes.map(({ type, text: t, aspect, duration, resolution }) => ({ type, text: t, aspect, duration, resolution }));
@@ -244,7 +244,7 @@ export default function CanvasPage() {
         setMsgs((m) => [...m, { role: "agent", text: `${ai.summary} Revise os nós e clique em Executar.` }]);
         return;
       } catch (err) {
-        setMsgs((m) => [...m, { role: "agent", text: `Não consegui falar com o Gemini (${err instanceof Error ? err.message : "erro"}). Montei pelas regras locais.` }]);
+        setMsgs((m) => [...m, { role: "agent", text: `Não consegui falar com a IA (${err instanceof Error ? err.message : "erro"}). Montei pelas regras locais.` }]);
       } finally {
         setThinking(false);
       }
@@ -302,7 +302,7 @@ export default function CanvasPage() {
         <aside className="panel">
           <div className="row">
             <h3 className="h">Agente</h3>
-            <span className="muted small">{providers?.google ? "Gemini monta o fluxo a partir do seu pedido" : "monta o fluxo a partir do seu pedido"}</span>
+            <span className="muted small">{providers?.text ? `${providers.text} monta o fluxo a partir do seu pedido` : "monta o fluxo a partir do seu pedido"}</span>
           </div>
           <div className="chat">
             {msgs.map((m, i) => (

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useJobs } from "@/components/JobsProvider";
-import { CostEstimate, EnhanceButton, ErrorNote, Field, GenerateBar, ResultsGrid, Segmented, UploadBox, useProviders } from "@/components/ui";
+import { CostEstimate, EnhanceButton, ErrorNote, Field, GenerateBar, ModelOptions, ResultsGrid, Segmented, UploadBox } from "@/components/ui";
 import { api, readQuery } from "@/lib/client";
-import { IMAGE_MODELS, type ImageModel } from "@/lib/models";
+import { IMAGE_MODELS, modelNeeds, providerOf, type ImageModel } from "@/lib/models";
 
 type SoulStyle = { id: string; name: string; preview_url?: string };
 
@@ -19,7 +19,13 @@ const FEATURED: [string, string][] = [
 
 const QUANTITIES = [1, 2, 4] as const;
 
+const isFree = (m: ImageModel) => !m.google && providerOf(m.endpoint) !== "higgsfield";
+
 function buildInput(m: ImageModel, o: { prompt: string; aspect: string; resolution: string; batch: number; styleId: string | null; ref: string | null; enhance: boolean }) {
+  if (isFree(m)) {
+    // IAs grátis: o servidor converte proporção e resolução para o formato de cada API.
+    return { prompt: o.prompt, aspect_ratio: o.aspect, resolution: o.resolution, ...(m.batch ? { batch_size: o.batch } : {}) };
+  }
   if (m.google) {
     // Nano Banana: tamanho em "1K/2K/4K"; referências viram edição da imagem.
     return { prompt: o.prompt, aspect_ratio: o.aspect, image_size: o.resolution, ...(o.ref ? { image_urls: [o.ref] } : {}) };
@@ -39,7 +45,6 @@ function buildInput(m: ImageModel, o: { prompt: string; aspect: string; resoluti
 
 export default function ImagemPage() {
   const { jobs, submit } = useJobs();
-  const providers = useProviders();
   const [model, setModel] = useState<ImageModel>(IMAGE_MODELS[0]);
   const [prompt, setPrompt] = useState("Retrato editorial de uma ceramista no ateliê, luz suave de janela, filme 35 mm");
   const [aspect, setAspect] = useState("3:4");
@@ -69,7 +74,10 @@ export default function ImagemPage() {
     if (!m.aspects.includes(aspect)) setAspect(m.aspects[0]);
     setResolution(m.resolutions[0]);
     if (!m.reference) setRef(null);
+    if (m.maxQuantity && quantity > m.maxQuantity) setQuantity(QUANTITIES.filter((q) => q <= m.maxQuantity!).pop()!);
   }
+
+  const quantities = model.maxQuantity ? QUANTITIES.filter((q) => q <= model.maxQuantity!) : QUANTITIES;
 
   // Modelos com batch aceitam 1 ou 4 por request; o resto vira N requests de 1.
   const plan = useMemo(() => {
@@ -119,12 +127,7 @@ export default function ImagemPage() {
 
           <Field label="Modelo">
             <select className="select" value={model.endpoint} onChange={(e) => pickModel(IMAGE_MODELS.find((m) => m.endpoint === e.target.value)!)}>
-              {IMAGE_MODELS.map((m) => (
-                <option key={m.endpoint} value={m.endpoint} disabled={m.google && providers?.google === false}>
-                  {m.label}
-                  {m.google && providers?.google === false ? " (configure GEMINI_API_KEY)" : ""}
-                </option>
-              ))}
+              <ModelOptions items={IMAGE_MODELS} endpointOf={(m) => m.endpoint} valueOf={(m) => m.endpoint} labelOf={(m) => m.label} needsOf={modelNeeds} />
             </select>
           </Field>
 
@@ -134,7 +137,7 @@ export default function ImagemPage() {
 
           <div className="grid2">
             <Field label="Quantidade">
-              <Segmented options={QUANTITIES} value={quantity} onChange={setQuantity} />
+              <Segmented options={quantities} value={quantity} onChange={setQuantity} />
             </Field>
             <Field label="Resolução">
               <Segmented options={model.resolutions} value={resolution} onChange={setResolution} />
@@ -173,7 +176,9 @@ export default function ImagemPage() {
             <p className="muted small">Este modelo não aceita imagem de referência.</p>
           )}
 
-          {model.google ? (
+          {isFree(model) ? (
+            <p className="muted small">{busy ? "Gerando… se a fila grátis estiver cheia, pode levar até 1 minuto." : model.hint}</p>
+          ) : model.google ? (
             <p className="muted small">{busy ? "Gerando no Google… leva de 5 a 40 s por imagem." : "Gerado pela Gemini API e cobrado na sua conta Google. Com imagem de referência, o Nano Banana edita a imagem conforme o prompt."}</p>
           ) : (
             <label className="toggle">

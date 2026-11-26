@@ -1,4 +1,4 @@
-import { ALLOWED_ENDPOINTS, isGoogleEndpoint } from "@/lib/models";
+import { ALLOWED_ENDPOINTS, freeCostNote, isGoogleEndpoint } from "@/lib/models";
 import { googleCostUsd } from "@/lib/google";
 import { errorResponse, HttpError, hfJson } from "@/lib/hf";
 
@@ -20,6 +20,8 @@ export async function POST(req: Request) {
   try {
     const { endpoint, input } = await req.json();
     if (typeof endpoint !== "string" || !ALLOWED_ENDPOINTS.has(endpoint)) throw new HttpError(400, "Modelo não permitido.");
+    const free = freeCostNote(endpoint);
+    if (free) return Response.json({ credits: null, usd: null, provider: "free", description: free });
     if (isGoogleEndpoint(endpoint)) {
       // Preço público do Google, cobrado na conta Google (não em créditos Higgsfield).
       const usd = googleCostUsd(endpoint.slice("google/".length), input ?? {});

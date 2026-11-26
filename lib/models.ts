@@ -58,6 +58,19 @@ export const ENDPOINTS = {
   googleVeo: "google/veo-3.1-generate-preview",
   googleVeoFast: "google/veo-3.1-fast-generate-preview",
   googleVeoLite: "google/veo-3.1-lite-generate-preview",
+
+  // IAs grátis (lib/free.ts). O prefixo define o provedor.
+  pollinationsClassic: "pollinations/classic",
+  pollinationsFlux: "pollinations/black-forest-labs/flux.1-schnell",
+  pollinationsZImage: "pollinations/tongyi-mai/z-image-turbo",
+  cloudflareFlux: "cloudflare/@cf/black-forest-labs/flux-1-schnell",
+  cloudflareLucid: "cloudflare/@cf/leonardo/lucid-origin",
+  cloudflarePhoenix: "cloudflare/@cf/leonardo/phoenix-1.0",
+  falFluxSchnell: "fal/fal-ai/flux/schnell",
+  falFluxDev: "fal/fal-ai/flux/dev",
+  falMiniMaxH3: "fal/minimax/h3/image-to-video",
+  falWan3: "fal/alibaba/wan-3.0-prime/image-to-video",
+  falLtx: "fal/lightricks/ltx-2.5/image-to-video/fast",
 } as const;
 
 export type Endpoint = (typeof ENDPOINTS)[keyof typeof ENDPOINTS];
@@ -92,7 +105,61 @@ export const ENDPOINT_LABELS: Record<Endpoint, string> = {
   [ENDPOINTS.googleVeo]: "Veo 3.1 · Google",
   [ENDPOINTS.googleVeoFast]: "Veo 3.1 Fast · Google",
   [ENDPOINTS.googleVeoLite]: "Veo 3.1 Lite · Google",
+  [ENDPOINTS.pollinationsClassic]: "Pollinations Classic · grátis",
+  [ENDPOINTS.pollinationsFlux]: "FLUX.1 schnell · Pollinations",
+  [ENDPOINTS.pollinationsZImage]: "Z-Image Turbo · Pollinations",
+  [ENDPOINTS.cloudflareFlux]: "FLUX.1 schnell · Cloudflare",
+  [ENDPOINTS.cloudflareLucid]: "Lucid Origin · Cloudflare",
+  [ENDPOINTS.cloudflarePhoenix]: "Phoenix 1.0 · Cloudflare",
+  [ENDPOINTS.falFluxSchnell]: "FLUX.1 schnell · fal.ai",
+  [ENDPOINTS.falFluxDev]: "FLUX.1 dev · fal.ai",
+  [ENDPOINTS.falMiniMaxH3]: "MiniMax H3 · fal.ai",
+  [ENDPOINTS.falWan3]: "Wan 3.0 Prime · fal.ai",
+  [ENDPOINTS.falLtx]: "LTX 2.5 Fast · fal.ai",
 };
+
+// ---------- Provedores ----------
+
+export type Provider = "higgsfield" | "google" | "pollinations" | "cloudflare" | "fal";
+
+export const PROVIDER_LABELS: Record<Provider, string> = {
+  higgsfield: "Higgsfield",
+  google: "Google · Gemini API",
+  pollinations: "Grátis · Pollinations",
+  cloudflare: "Grátis · Cloudflare Workers AI",
+  fal: "Créditos grátis · fal.ai",
+};
+
+/** O provedor vem do prefixo do endpoint; endpoints sem prefixo conhecido são da Higgsfield. */
+export function providerOf(endpoint: string): Provider {
+  const p = endpoint.split("/")[0];
+  return p === "google" || p === "pollinations" || p === "cloudflare" || p === "fal" ? p : "higgsfield";
+}
+
+/** Integração que precisa estar configurada no servidor (flags de /api/providers). */
+export type ProviderFlag = "google" | "pollinationsKey" | "cloudflare" | "fal";
+
+export const PROVIDER_ENV: Record<ProviderFlag, string> = {
+  google: "GEMINI_API_KEY",
+  pollinationsKey: "POLLINATIONS_API_KEY",
+  cloudflare: "CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN",
+  fal: "FAL_KEY",
+};
+
+/** Como o uso das IAs grátis é cobrado (mostrado no lugar da estimativa de créditos). */
+export function freeCostNote(endpoint: string): string | null {
+  if (endpoint === ENDPOINTS.pollinationsClassic) return "grátis · sem chave";
+  switch (providerOf(endpoint)) {
+    case "pollinations":
+      return "saldo Pollen (grátis)";
+    case "cloudflare":
+      return endpoint === ENDPOINTS.cloudflareFlux ? "grátis · cota diária" : "cota diária · ~2.500 Neurons";
+    case "fal":
+      return "créditos da fal.ai";
+    default:
+      return null;
+  }
+}
 
 // ---------- Imagem ----------
 
@@ -105,6 +172,12 @@ export type ImageModel = {
   styles: boolean; // aceita style_id dos estilos Soul
   reference: "image_reference_url" | "image_urls" | null;
   google?: boolean; // gerado pela Gemini API (precisa de GEMINI_API_KEY)
+  /** IAs grátis: integração exigida (sem ela, o modelo aparece desabilitado). */
+  needs?: ProviderFlag;
+  /** Limite de imagens por geração (APIs grátis com rate limit). */
+  maxQuantity?: number;
+  /** Dica mostrada abaixo do formulário. */
+  hint?: string;
 };
 
 export const isGoogleEndpoint = (endpoint: string) => endpoint.startsWith("google/");
@@ -188,7 +261,112 @@ export const IMAGE_MODELS: ImageModel[] = [
     reference: "image_urls",
     google: true,
   },
+
+  // ---------- Grátis ----------
+  {
+    endpoint: ENDPOINTS.pollinationsClassic,
+    label: "Pollinations Classic · grátis, sem chave",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16"],
+    resolutions: ["768px"],
+    batch: false,
+    styles: false,
+    reference: null,
+    maxQuantity: 1,
+    hint: "Grátis e sem cadastro, mas limitado: uma imagem por vez (intervalo de ~45 s), até 768 px e com a marca da Pollinations. Se a fila estiver cheia, o hubd tenta de novo sozinho.",
+  },
+  {
+    endpoint: ENDPOINTS.pollinationsFlux,
+    label: "FLUX.1 schnell · Pollinations",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K"],
+    batch: false,
+    styles: false,
+    reference: null,
+    needs: "pollinationsKey",
+    hint: "Usa o saldo Pollen da sua chave (há créditos grátis em enter.pollinations.ai).",
+  },
+  {
+    endpoint: ENDPOINTS.pollinationsZImage,
+    label: "Z-Image Turbo · Pollinations",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K"],
+    batch: false,
+    styles: false,
+    reference: null,
+    needs: "pollinationsKey",
+    hint: "Usa o saldo Pollen da sua chave (há créditos grátis em enter.pollinations.ai).",
+  },
+  {
+    endpoint: ENDPOINTS.cloudflareFlux,
+    label: "FLUX.1 schnell · Cloudflare",
+    aspects: ["1:1"],
+    resolutions: ["1K"],
+    batch: false,
+    styles: false,
+    reference: null,
+    needs: "cloudflare",
+    hint: "Cota grátis de 10 mil Neurons por dia: rende cerca de 170 imagens 1024×1024. O FLUX schnell da Cloudflare só gera quadrado.",
+  },
+  {
+    endpoint: ENDPOINTS.cloudflareLucid,
+    label: "Lucid Origin · Cloudflare",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K", "2K"],
+    batch: false,
+    styles: false,
+    reference: null,
+    needs: "cloudflare",
+    hint: "Mais qualidade, mas gasta ~2.500 Neurons por imagem 1K: a cota grátis diária rende umas 4 imagens.",
+  },
+  {
+    endpoint: ENDPOINTS.cloudflarePhoenix,
+    label: "Phoenix 1.0 · Cloudflare",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K", "2K"],
+    batch: false,
+    styles: false,
+    reference: null,
+    needs: "cloudflare",
+    hint: "Bom com texto dentro da imagem. Gasta ~2.400 Neurons por imagem 1K: a cota grátis diária rende umas 4 imagens.",
+  },
+  {
+    endpoint: ENDPOINTS.falFluxSchnell,
+    label: "FLUX.1 schnell · fal.ai",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K", "2K"],
+    batch: true,
+    styles: false,
+    reference: null,
+    needs: "fal",
+    hint: "Cobrado nos créditos da sua conta fal.ai (créditos de boas-vindas, depois pré-pago).",
+  },
+  {
+    endpoint: ENDPOINTS.falFluxDev,
+    label: "FLUX.1 dev · fal.ai",
+    aspects: ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2"],
+    resolutions: ["1K", "2K"],
+    batch: true,
+    styles: false,
+    reference: null,
+    needs: "fal",
+    hint: "Cobrado nos créditos da sua conta fal.ai (créditos de boas-vindas, depois pré-pago).",
+  },
 ];
+
+/** Integração exigida pelo modelo (Google ou uma IA grátis com chave). */
+export function modelNeeds(m: { google?: boolean; needs?: ProviderFlag }): ProviderFlag | null {
+  return m.needs ?? (m.google ? "google" : null);
+}
+
+/** Agrupa os modelos por provedor, na ordem em que aparecem, para os <optgroup> dos seletores. */
+export function groupByProvider<T>(items: T[], endpointOf: (item: T) => string): [Provider, T[]][] {
+  const groups = new Map<Provider, T[]>();
+  for (const item of items) {
+    const p = providerOf(endpointOf(item));
+    groups.set(p, [...(groups.get(p) ?? []), item]);
+  }
+  return [...groups.entries()];
+}
 
 // ---------- Vídeo ----------
 
@@ -201,8 +379,17 @@ export type VideoModel = {
   resolutions: string[] | null; // null = modelo não expõe resolução
   aspects: string[];
   endFrame: "end_image_url" | "last_image_url";
-  audio: "generate_audio" | "sound" | "always"; // "always" = áudio sempre ligado (Veo)
+  audio: "generate_audio" | "sound" | "always" | "none"; // "always" = sempre com áudio; "none" = sem controle de áudio
   google?: boolean;
+  needs?: ProviderFlag;
+  /** Só anima uma imagem (não existe texto → vídeo). */
+  i2vOnly?: boolean;
+  promptRequired?: boolean;
+  /** fal.ai: nome do campo da imagem inicial. */
+  imageField?: "image_url" | "start_image_url";
+  /** Envia aspect_ratio também em imagem → vídeo. */
+  aspectInI2v?: boolean;
+  hint?: string;
   /** Veo: 1080p e 4k só existem com 8 s. */
   only8sAbove720?: boolean;
 };
@@ -253,6 +440,56 @@ export const VIDEO_MODELS: VideoModel[] = [
   { key: "veo", label: "Veo 3.1 · Google", t2v: ENDPOINTS.googleVeo, i2v: ENDPOINTS.googleVeo, resolutions: ["720p", "1080p", "4k"], ...VEO_BASE },
   { key: "veo-fast", label: "Veo 3.1 Fast · Google", t2v: ENDPOINTS.googleVeoFast, i2v: ENDPOINTS.googleVeoFast, resolutions: ["720p", "1080p", "4k"], ...VEO_BASE },
   { key: "veo-lite", label: "Veo 3.1 Lite · Google", t2v: ENDPOINTS.googleVeoLite, i2v: ENDPOINTS.googleVeoLite, resolutions: ["720p", "1080p"], ...VEO_BASE },
+
+  // ---------- fal.ai (créditos de boas-vindas, depois pré-pago) ----------
+  {
+    key: "fal-minimax-h3",
+    label: "MiniMax H3 · fal.ai",
+    t2v: ENDPOINTS.falMiniMaxH3,
+    i2v: ENDPOINTS.falMiniMaxH3,
+    durations: [5, 6, 8, 10, 15],
+    resolutions: ["768P", "480P", "2K", "4K"],
+    aspects: [],
+    endFrame: "end_image_url",
+    audio: "none",
+    needs: "fal",
+    promptRequired: true,
+    imageField: "image_url",
+    hint: "Personagens consistentes. Sem frame inicial, gera só a partir do texto. Cobrado nos créditos da fal.ai.",
+  },
+  {
+    key: "fal-wan3",
+    label: "Wan 3.0 Prime · fal.ai",
+    t2v: ENDPOINTS.falWan3,
+    i2v: ENDPOINTS.falWan3,
+    durations: [3, 5, 8, 10, 15],
+    resolutions: ["720p", "480p", "1080p"],
+    aspects: ["16:9", "9:16", "1:1", "4:3", "3:4"],
+    endFrame: "end_image_url",
+    audio: "always",
+    needs: "fal",
+    i2vOnly: true,
+    imageField: "start_image_url",
+    aspectInI2v: true,
+    hint: "Só anima uma imagem (frame inicial obrigatório) e gera áudio. Cobrado nos créditos da fal.ai.",
+  },
+  {
+    key: "fal-ltx",
+    label: "LTX 2.5 Fast · fal.ai",
+    t2v: ENDPOINTS.falLtx,
+    i2v: ENDPOINTS.falLtx,
+    durations: [6, 8, 10],
+    resolutions: ["720p", "1080p"],
+    aspects: ["16:9", "9:16"],
+    endFrame: "end_image_url",
+    audio: "generate_audio",
+    needs: "fal",
+    i2vOnly: true,
+    promptRequired: true,
+    imageField: "image_url",
+    aspectInI2v: true,
+    hint: "Rápido e barato. Só anima uma imagem e exige prompt. Cobrado nos créditos da fal.ai.",
+  },
 ];
 
 /** Durações válidas para a resolução escolhida. */
@@ -274,6 +511,21 @@ export type VideoParams = {
 /** Monta endpoint + input de vídeo respeitando o schema de cada família. */
 export function buildVideoRequest(p: VideoParams): { endpoint: Endpoint; input: Record<string, unknown> } {
   const m = p.model;
+  if (providerOf(m.t2v) === "fal") {
+    // Campos no formato de cada modelo da fal.ai (o servidor repassa sem converter).
+    const input: Record<string, unknown> = { duration: p.duration };
+    if (p.prompt.trim()) input.prompt = p.prompt.trim();
+    if (m.resolutions) input.resolution = p.resolution;
+    if (m.audio === "generate_audio") input.generate_audio = p.audio;
+    if (p.imageUrl) {
+      input[m.imageField ?? "image_url"] = p.imageUrl;
+      if (p.endImageUrl) input.end_image_url = p.endImageUrl;
+      if (m.aspectInI2v && m.aspects.length) input.aspect_ratio = p.aspect;
+      return { endpoint: m.i2v, input };
+    }
+    if (m.aspects.length) input.aspect_ratio = p.aspect;
+    return { endpoint: m.t2v, input };
+  }
   if (m.google) {
     // Schema próprio do hubd para o Veo (convertido em lib/google.ts).
     const input: Record<string, unknown> = { prompt: p.prompt.trim(), duration: p.duration, resolution: p.resolution, aspect_ratio: p.aspect };

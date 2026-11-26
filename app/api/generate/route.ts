@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { ALLOWED_ENDPOINTS, isGoogleEndpoint, MODULE_LABELS, type ModuleKey } from "@/lib/models";
+import { ALLOWED_ENDPOINTS, MODULE_LABELS, providerOf, type ModuleKey } from "@/lib/models";
 import { errorResponse, HttpError, hfJson, submit } from "@/lib/hf";
 import { generateImage, googleCostUsd, startVideo } from "@/lib/google";
+import { cloudflareImage, falSubmit, pollinationsImage } from "@/lib/free";
 import { applyStatus, type HfStatus, type Job } from "@/lib/jobs";
 import { saveJob } from "@/lib/store";
 
-// Imagens do Google são geradas dentro desta requisição (5 a 40 s).
+// Imagens do Google, da Pollinations e da Cloudflare são geradas dentro desta requisição
+// (a Pollinations Classic pode esperar a fila esvaziar por até ~45 s antes de gerar).
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
       createdAt: Date.now(),
     };
 
-    const job = isGoogleEndpoint(endpoint) ? await runGoogle(endpoint, input, base) : await runHiggsfield(endpoint, input, base);
+    const job = await RUNNERS[providerOf(endpoint)](endpoint, input, base);
     // Modelos cobrados por segundo (Genjutsu) não têm estimativa fixa: vale o cálculo feito no navegador.
     if (job.credits == null && typeof meta?.credits === "number" && meta.credits >= 0 && meta.credits < 100000) job.credits = meta.credits;
 
@@ -70,3 +72,29 @@ async function runGoogle(endpoint: string, input: Record<string, unknown>, base:
   if (r.ok) return { ...job, status: "completed", images: [r.url], finishedAt };
   return { ...job, status: r.status, error: r.error, usd: null, finishedAt };
 }
+
+/** Pollinations e Cloudflare: imagem gerada na hora. O endpoint é "provedor/modelo". */
+async function runFreeImage(endpoint: string, input: Record<string, unknown>, base: Base): Promise<Job> {
+  const slash = endpoint.indexOf("/");
+  const provider = endpoint.slice(0, slash);
+  const model = endpoint.slice(slash + 1);
+  const job: Job = { ...base, id: randomUUID(), status: "in_progress", credits: null };
+  const r = provider === "cloudflare" ? await cloudflareImage(model, input) : await pollinationsImage(model, input);
+  const finishedAt = Date.now();
+  if (r.ok) return { ...job, status: "completed", images: r.urls, finishedAt };
+  return { ...job, status: r.status, error: r.error, finishedAt };
+}
+
+/** fal.ai: entra na fila e é acompanhado pelo polling (ref "fal:dono/app:id"). */
+async function runFal(endpoint: string, input: Record<string, unknown>, base: Base): Promise<Job> {
+  const { id, ref } = await falSubmit(endpoint.slice("fal/".length), input);
+  return { ...base, id, status: "queued", credits: null, ref };
+}
+
+const RUNNERS = {
+  higgsfield: runHiggsfield,
+  google: runGoogle,
+  pollinations: runFreeImage,
+  cloudflare: runFreeImage,
+  fal: runFal,
+} satisfies Record<ReturnType<typeof providerOf>, (endpoint: string, input: Record<string, unknown>, base: Base) => Promise<Job>>;
